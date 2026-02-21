@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "wintermux"
+version = "0.1.0"
+description = "Cross-platform MUD client"
+requires-python = ">=3.12"
+dependencies = [
+    "PySide6>=6.6",
+    "platformdirs>=4.0",
+    "keyring>=25.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+]
+
+[project.scripts]
+wintermux = "wintermux.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/wintermux"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
