@@ -320,9 +320,7 @@ class MainWindow(QWidget):
 
         # --- Help ---
         help_menu = mb.addMenu("&Help")
-        _p = help_menu.addAction("Help Contents")
-        _p.setShortcut(QKeySequence("Ctrl+F1"))
-        _p.setEnabled(False)
+        help_menu.addAction("Help Contents", self._show_help, QKeySequence("Ctrl+F1"))
         help_menu.addSeparator()
         _p = help_menu.addAction("Documentation...")
         _p.setEnabled(False)
@@ -626,6 +624,11 @@ class MainWindow(QWidget):
             ow = self._session_tabs.current_output_widget()
             if ow is not None:
                 ow.select_all()
+
+    def _show_help(self) -> None:
+        from wintermux.ui.help_dialog import HelpDialog
+        dlg = HelpDialog(self)
+        dlg.exec()
 
     def _show_about(self) -> None:
         QMessageBox.about(

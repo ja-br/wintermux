@@ -66,20 +66,14 @@ class _TitleBar(QWidget):
         # Title label spans full width as overlay, centered independently of buttons
         self._title_label = QLabel(self)
         self._title_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._title_label.setStyleSheet(
-            f"color: {theme.FG.hex}; font-weight: bold;"
-            " border: none; background: transparent;"
-        )
+        self._title_label.setStyleSheet(theme.TITLEBAR_LABEL_CSS)
 
         # Buttons float on top via layout
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4, 0, 4, 0)
 
-        btn_style = (
-            f"QPushButton {{ color: {theme.SUBTEXT1.hex}; background: transparent;"
-            " border: none; font-size: 14px; padding: 0; }}"
-            f" QPushButton:hover {{ color: {theme.FG.hex}; }}"
-        )
+        btn_font_size = max(14, fm.height())
+        btn_style = theme.titlebar_btn_css(btn_font_size)
         btn_size = max(24, fm.height() + 8)
 
         layout.addStretch(1)
@@ -362,7 +356,7 @@ class TitledListPanel(QWidget):
         """Place *widget* centered on the bottom border edge."""
         widget.setParent(self)
         # Give the footer an opaque background so it covers the border line
-        widget.setStyleSheet(f"background-color: {theme.BG.hex}; border: none;")
+        widget.setStyleSheet(theme.FOOTER_BG_CSS)
         self._footer = widget
         # Reserve space so the footer isn't clipped below the widget
         fh = widget.sizeHint().height()

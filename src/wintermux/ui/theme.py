@@ -81,6 +81,27 @@ PIPE_CSS = f"color: {OVERLAY0.css}; margin: 0px 2px; border: none;"
 PLACEHOLDER_CSS = f"color: {OVERLAY1.css}; font-size: 14px; border: none;"
 ERROR_CSS = f"color: {RED.css};"
 COLOR_BUTTON_BORDER_CSS = f"border: 1px solid {FG_DIM.css};"
+TITLEBAR_LABEL_CSS = f"color: {FG.hex}; font-weight: bold; border: none; background: transparent;"
+FOOTER_BG_CSS = f"background-color: {BG.hex}; border: none;"
+TEXT_BROWSER_CSS = (
+    f"QTextBrowser {{"
+    f" background-color: {BG.hex};"
+    f" color: {FG.hex};"
+    f" border: none;"
+    f" padding: 8px;"
+    f"}}"
+)
+COLOR_LABEL_CSS = f"font-size: 9px; color: {FG_DIM.hex}; border: none;"
+
+
+def titlebar_btn_css(font_size_px: int) -> str:
+    """Title-bar button stylesheet with caller-specified font size."""
+    return (
+        f"QPushButton {{ color: {SUBTEXT1.hex}; background: transparent;"
+        f" border: none; font-size: {font_size_px}px; padding: 0; }}"
+        f" QPushButton:hover {{ color: {FG.hex}; }}"
+    )
+
 
 # --- Tab button styles ---
 # Like Bagels header tabs: text-only, no borders.
@@ -335,7 +356,7 @@ QTabBar::tab:hover {{
 /* === List widget === */
 QListWidget {{
     background-color: {bg};
-    border: 1px solid {border};
+    border: none;
 }}
 QListWidget::item:selected {{
     background-color: {mauve};

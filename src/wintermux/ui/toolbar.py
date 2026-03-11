@@ -102,10 +102,10 @@ def create_toolbar(main_window: QWidget, tab_bar: WorldTabBar) -> ToolbarResult:
 
     toolbar.addSeparator()
 
-    # Help (M5 placeholder)
+    # Help
     help_action = toolbar.addAction("Help")
-    help_action.setToolTip("Help")
-    help_action.setEnabled(False)
+    help_action.setToolTip("Help Contents")
+    help_action.triggered.connect(main_window._show_help)
 
     # Spacer pushes WorldTabBar to the right
     spacer = QWidget()

@@ -274,7 +274,7 @@ class WorldPropertiesDialog(FramelessDialog):
             for label_row in (1, 3):
                 lbl = QLabel(abbrev)
                 lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                lbl.setStyleSheet(f"font-size: 9px; color: {theme.FG_DIM.hex}; border: none;")
+                lbl.setStyleSheet(theme.COLOR_LABEL_CSS)
                 color_grid.addWidget(lbl, label_row, col)
 
         # Reset All button
