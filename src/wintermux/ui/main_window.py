@@ -5,11 +5,11 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt
+from PySide6.QtGui import QKeySequence, QPainter, QPen, QShortcut
 from PySide6.QtWidgets import (
     QLabel,
-    QMainWindow,
+    QMenuBar,
     QMessageBox,
     QVBoxLayout,
     QWidget,
@@ -21,6 +21,8 @@ from wintermux.core.events import FreezeStateChanged, LoggingStateChanged
 from wintermux.session import Session
 from wintermux.ui.session_tab_widget import SessionTabWidget, WorldTabBar
 from wintermux.ui.status_bar import StatusBar
+from wintermux.ui import theme
+from wintermux.ui.list_editor_base import _TitleBar, _do_manual_resize
 from wintermux.ui.toolbar import create_toolbar
 from wintermux.ui.world_dialog import (
     QuickConnectDialog,
@@ -32,18 +34,43 @@ from wintermux.automation import config_io as auto_config
 logger = logging.getLogger(__name__)
 
 
-class MainWindow(QMainWindow):
+class MainWindow(QWidget):
     """Primary application window with 9 menus, toolbar, session tabs, status bar."""
 
     def __init__(self, event_bus: EventBus, config_manager: ConfigManager, parent=None) -> None:
+        self._title_bar: _TitleBar | None = None
         super().__init__(parent)
         self._event_bus = event_bus
         self._config_manager = config_manager
 
-        self.setWindowTitle("winterMUX")
+        self.setWindowFlags(
+            Qt.WindowType.Window
+            | Qt.WindowType.FramelessWindowHint
+        )
         self.resize(900, 650)
+        self.setMouseTracking(True)
 
-        # Toolbar action references (returned by create_toolbar)
+        # Manual resize state
+        self._resize_active_edges: Qt.Edge | None = None
+        self._resize_start_pos: QPoint | None = None
+        self._resize_start_geom: QRect | None = None
+
+        # Outer layout with resize margin
+        m = self._resize_margin()
+        self._outer_layout = QVBoxLayout(self)
+        self._outer_layout.setContentsMargins(m, m, m, m)
+        self._outer_layout.setSpacing(0)
+
+        # Custom title bar
+        self._title_bar = _TitleBar(
+            self, show_minimize=True, show_maximize=True, close_callback=self.close,
+        )
+        self._outer_layout.addWidget(self._title_bar)
+        self.setWindowTitle("winterMUX")
+
+        # Menu bar
+        self._menu_bar = QMenuBar()
+        self._outer_layout.addWidget(self._menu_bar)
 
         # WorldTabBar + SessionTabWidget
         self._tab_bar = WorldTabBar()
@@ -52,6 +79,13 @@ class MainWindow(QMainWindow):
         # Tab bar context menu
         self._tab_bar.set_context_menu_callback(self._on_tab_context_menu)
 
+        # Toolbar
+        _tb = create_toolbar(self, self._tab_bar)
+        self._toolbar = _tb.toolbar
+        self._toolbar_freeze_action = _tb.freeze_action
+        self._toolbar_log_action = _tb.log_action
+        self._outer_layout.addWidget(self._toolbar)
+
         # Central widget: placeholder or session tabs
         self._central = QWidget()
         central_layout = QVBoxLayout(self._central)
@@ -59,22 +93,15 @@ class MainWindow(QMainWindow):
         central_layout.setSpacing(0)
         self._placeholder = QLabel("No world open. Use Connection > Quick Connect or File > Open World to begin.")
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        from wintermux.ui import theme
         self._placeholder.setStyleSheet(theme.PLACEHOLDER_CSS)
         central_layout.addWidget(self._placeholder)
         central_layout.addWidget(self._session_tabs)
         self._session_tabs.hide()
-        self.setCentralWidget(self._central)
+        self._outer_layout.addWidget(self._central, 1)
 
         # Status bar
         self._status_bar = StatusBar(event_bus)
-        self.setStatusBar(self._status_bar)
-
-        # Toolbar
-        _tb = create_toolbar(self, self._tab_bar)
-        self._toolbar = _tb.toolbar
-        self._toolbar_freeze_action = _tb.freeze_action
-        self._toolbar_log_action = _tb.log_action
+        self._outer_layout.addWidget(self._status_bar)
 
         # Menu bar
         self._build_menus()
@@ -92,6 +119,11 @@ class MainWindow(QMainWindow):
 
         # Tab-change signal (connect once here, not in showEvent)
         self._session_tabs.currentChanged.connect(self._on_current_tab_changed)
+
+    def setWindowTitle(self, title: str) -> None:  # noqa: N802
+        super().setWindowTitle(title)
+        if self._title_bar is not None:
+            self._title_bar.set_title(title)
 
     # === Async helper ===
 
@@ -116,7 +148,7 @@ class MainWindow(QMainWindow):
     # === Menu Construction ===
 
     def _build_menus(self) -> None:
-        mb = self.menuBar()
+        mb = self._menu_bar
 
         # --- File ---
         file_menu = mb.addMenu("&File")
@@ -733,3 +765,95 @@ class MainWindow(QMainWindow):
         super().showEvent(event)
         # Wire status bar freeze callback (idempotent)
         self._status_bar.set_freeze_callback(self._toggle_freeze)
+
+    # === Frameless window support ===
+
+    def _resize_margin(self) -> int:
+        return max(5, int(5 * self.devicePixelRatioF()))
+
+    def _hit_test_edge(self, pos) -> tuple[Qt.Edge | None, Qt.CursorShape | None]:
+        """Return (edges, cursor) for resize hit-testing at *pos*."""
+        x, y = pos.x(), pos.y()
+        w, h = self.width(), self.height()
+        m = self._resize_margin()
+        left = x < m
+        right = x >= w - m
+        top = y < m
+        bottom = y >= h - m
+        if not (left or right or top or bottom):
+            return None, None
+        edges = None
+        for flag, active in [
+            (Qt.Edge.LeftEdge, left),
+            (Qt.Edge.RightEdge, right),
+            (Qt.Edge.TopEdge, top),
+            (Qt.Edge.BottomEdge, bottom),
+        ]:
+            if active:
+                edges = flag if edges is None else edges | flag
+        if (left and top) or (right and bottom):
+            cursor = Qt.CursorShape.SizeFDiagCursor
+        elif (right and top) or (left and bottom):
+            cursor = Qt.CursorShape.SizeBDiagCursor
+        elif left or right:
+            cursor = Qt.CursorShape.SizeHorCursor
+        else:
+            cursor = Qt.CursorShape.SizeVerCursor
+        return edges, cursor
+
+    def changeEvent(self, event) -> None:
+        if event.type() == QEvent.Type.WindowStateChange:
+            if self.isMaximized():
+                self._outer_layout.setContentsMargins(0, 0, 0, 0)
+            else:
+                m = self._resize_margin()
+                self._outer_layout.setContentsMargins(m, m, m, m)
+        super().changeEvent(event)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            edges, _ = self._hit_test_edge(event.position())
+            if edges is not None:
+                wh = self.windowHandle()
+                if wh and wh.startSystemResize(edges):
+                    return
+                # Fallback: manual resize
+                self._resize_active_edges = edges
+                self._resize_start_pos = event.globalPosition().toPoint()
+                self._resize_start_geom = self.geometry()
+                return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._resize_active_edges is not None and self._resize_start_pos is not None:
+            _do_manual_resize(
+                self, event.globalPosition().toPoint(),
+                self._resize_active_edges,
+                self._resize_start_pos,
+                self._resize_start_geom,
+            )
+            event.accept()
+            return
+        edges, cursor = self._hit_test_edge(event.position())
+        if cursor is not None:
+            self.setCursor(cursor)
+            event.accept()
+            return
+        self.unsetCursor()
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._resize_active_edges = None
+            self._resize_start_pos = None
+            self._resize_start_geom = None
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:
+        p = QPainter(self)
+        try:
+            p.fillRect(self.rect(), theme.BG.qcolor)
+            p.setPen(QPen(theme.BORDER.qcolor, 1))
+            p.drawRect(0, 0, self.width() - 1, self.height() - 1)
+        finally:
+            p.end()

@@ -10,7 +10,7 @@ from typing import NamedTuple
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import QMainWindow, QToolBar, QWidget
+from PySide6.QtWidgets import QSizePolicy, QToolBar, QWidget
 
 from wintermux.ui.session_tab_widget import WorldTabBar
 
@@ -23,13 +23,12 @@ class ToolbarResult(NamedTuple):
     log_action: QAction
 
 
-def create_toolbar(main_window: QMainWindow, tab_bar: WorldTabBar) -> ToolbarResult:
+def create_toolbar(main_window: QWidget, tab_bar: WorldTabBar) -> ToolbarResult:
     """Create and populate the main toolbar. Returns ToolbarResult."""
     toolbar = QToolBar("Main")
     toolbar.setMovable(False)
     toolbar.setFloatable(False)
     toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-    main_window.addToolBar(toolbar)
 
     # File group
     new_action = toolbar.addAction("New World")
@@ -110,7 +109,6 @@ def create_toolbar(main_window: QMainWindow, tab_bar: WorldTabBar) -> ToolbarRes
 
     # Spacer pushes WorldTabBar to the right
     spacer = QWidget()
-    from PySide6.QtWidgets import QSizePolicy
     spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
     toolbar.addWidget(spacer)
 
