@@ -6,12 +6,11 @@ Per ui-design.md Components 8, 9, 10.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
+from PySide6.QtGui import QColor, QResizeEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QColorDialog,
     QComboBox,
-    QDialog,
     QDialogButtonBox,
     QDoubleSpinBox,
     QFileDialog,
@@ -25,6 +24,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTabWidget,
     QVBoxLayout,
@@ -32,10 +32,27 @@ from PySide6.QtWidgets import (
 )
 
 from wintermux.core.config import ConfigManager, DEFAULT_WORLD_CONFIG, validate_world_name
+
+
+class _VScrollArea(QScrollArea):
+    """QScrollArea that only scrolls vertically."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWidgetResizable(True)
+        self.setFrameShape(QScrollArea.Shape.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        if self.widget():
+            self.widget().setFixedWidth(self.viewport().width())
+        super().resizeEvent(event)
+
+
 from wintermux.core.credentials import get_password, set_password, KEYRING_SENTINEL
 from wintermux.parsing.ansi import ANSI_COLORS
 from wintermux.ui import theme
-from wintermux.ui.list_editor_base import TitledListPanel
+from wintermux.ui.list_editor_base import FramelessDialog, TitledListPanel
 
 _COLOR_NAMES = [
     "Black", "Red", "Green", "Yellow", "Blue", "Magenta", "Cyan", "White",
@@ -45,7 +62,7 @@ _COLOR_NAMES = [
 _COLOR_ABBREVS = ["Blk", "Red", "Grn", "Yel", "Blu", "Mag", "Cyn", "Wht"]
 
 
-class WorldPropertiesDialog(QDialog):
+class WorldPropertiesDialog(FramelessDialog):
     """Tabbed world configuration dialog with Connection, Logging, Display tabs."""
 
     def __init__(
@@ -67,7 +84,7 @@ class WorldPropertiesDialog(QDialog):
         self.setWindowTitle("World Properties" if not is_new else "New World")
         self.setMinimumSize(480, 500)
 
-        layout = QVBoxLayout(self)
+        layout = self.card_layout()
 
         # Tab widget
         self._tabs = QTabWidget()
@@ -96,8 +113,10 @@ class WorldPropertiesDialog(QDialog):
         self._load_values()
 
     def _build_connection_tab(self) -> None:
+        scroll = _VScrollArea()
         tab = QWidget()
         form = QFormLayout(tab)
+        form.setVerticalSpacing(12)
 
         self._name_edit = QLineEdit()
         if not self._is_new:
@@ -165,11 +184,13 @@ class WorldPropertiesDialog(QDialog):
         self._backoff_spin.setSingleStep(0.1)
         form.addRow("Backoff multiplier:", self._backoff_spin)
 
-        self._tabs.addTab(tab, "Connection")
+        scroll.setWidget(tab)
+        self._tabs.addTab(scroll, "Connection")
 
     def _build_logging_tab(self) -> None:
         tab = QWidget()
         form = QFormLayout(tab)
+        form.setVerticalSpacing(12)
 
         self._log_enabled_check = QCheckBox("Enable auto-log on connect")
         form.addRow("", self._log_enabled_check)
@@ -200,6 +221,7 @@ class WorldPropertiesDialog(QDialog):
         # Output font
         output_group = QGroupBox("Output Font")
         output_form = QFormLayout(output_group)
+        output_form.setVerticalSpacing(12)
         self._output_font_combo = QFontComboBox()
         self._output_font_combo.setFontFilters(QFontComboBox.FontFilter.MonospacedFonts)
         output_form.addRow("Family:", self._output_font_combo)
@@ -211,6 +233,7 @@ class WorldPropertiesDialog(QDialog):
         # Input font
         input_group = QGroupBox("Input Font")
         input_form = QFormLayout(input_group)
+        input_form.setVerticalSpacing(12)
         self._input_font_combo = QFontComboBox()
         self._input_font_combo.setFontFilters(QFontComboBox.FontFilter.MonospacedFonts)
         input_form.addRow("Family:", self._input_font_combo)
@@ -251,7 +274,7 @@ class WorldPropertiesDialog(QDialog):
             for label_row in (1, 3):
                 lbl = QLabel(abbrev)
                 lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
-                lbl.setStyleSheet("font-size: 9px; color: #888;")
+                lbl.setStyleSheet(f"font-size: 9px; color: {theme.FG_DIM.hex}; border: none;")
                 color_grid.addWidget(lbl, label_row, col)
 
         # Reset All button
@@ -522,7 +545,7 @@ class WorldPropertiesDialog(QDialog):
         self._tabs.setCurrentIndex(index)
 
 
-class QuickConnectDialog(QDialog):
+class QuickConnectDialog(FramelessDialog):
     """Fast ad-hoc connection dialog."""
 
     def __init__(self, config_manager: ConfigManager, parent=None) -> None:
@@ -531,8 +554,9 @@ class QuickConnectDialog(QDialog):
         self.setWindowTitle("Quick Connect")
         self.setMinimumWidth(320)
 
-        layout = QVBoxLayout(self)
+        layout = self.card_layout()
         form = QFormLayout()
+        form.setVerticalSpacing(12)
 
         self._host_edit = QLineEdit()
         self._host_edit.setPlaceholderText("e.g. aardmud.org")
@@ -596,7 +620,7 @@ class QuickConnectDialog(QDialog):
         return None
 
 
-class WorldOpenDialog(QDialog):
+class WorldOpenDialog(FramelessDialog):
     """Browse and open saved worlds."""
 
     def __init__(self, config_manager: ConfigManager, parent=None) -> None:
@@ -605,7 +629,7 @@ class WorldOpenDialog(QDialog):
         self.setWindowTitle("Open World")
         self.setMinimumSize(350, 300)
 
-        layout = QVBoxLayout(self)
+        layout = self.card_layout()
 
         panel = TitledListPanel("Worlds")
         self._list = QListWidget()

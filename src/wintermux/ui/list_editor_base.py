@@ -1,4 +1,4 @@
-"""ListEditorDialog — generic base for list+edit-form dialogs."""
+"""Dialog base classes and shared widgets for winterMUX dialogs."""
 
 from __future__ import annotations
 
@@ -6,13 +6,15 @@ import dataclasses
 from abc import abstractmethod
 from typing import Generic, TypeVar
 
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
+    QFormLayout,
     QGraphicsOpacityEffect,
     QHBoxLayout,
+    QLabel,
     QListWidget,
     QPushButton,
     QVBoxLayout,
@@ -22,6 +24,115 @@ from PySide6.QtWidgets import (
 from wintermux.ui import theme
 
 T = TypeVar("T")
+
+
+# ------------------------------------------------------------------
+# FramelessDialog — card-style frameless dialog base
+# ------------------------------------------------------------------
+
+
+class _CardTitleBar(QWidget):
+    """Custom title bar for frameless card-style dialogs."""
+
+    def __init__(self, dialog: QDialog) -> None:
+        super().__init__(dialog)
+        self._dialog = dialog
+        self._drag_pos: QPoint | None = None
+        fm = self.fontMetrics()
+        self.setFixedHeight(max(32, fm.height() + 16))
+        self.setObjectName("CardTitleBar")
+
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(12, 0, 4, 0)
+
+        self._title_label = QLabel()
+        layout.addWidget(self._title_label)
+        layout.addStretch()
+
+        close_btn = QPushButton("\u2715")
+        close_btn.setFixedSize(24, 24)
+        close_btn.clicked.connect(dialog.reject)
+        close_btn.setStyleSheet(
+            f"QPushButton {{ color: {theme.SUBTEXT1.hex}; background: transparent;"
+            f" border: none; font-size: 14px; padding: 0; }}"
+            f" QPushButton:hover {{ color: {theme.FG.hex}; }}"
+        )
+        layout.addWidget(close_btn)
+        self._title_label.setStyleSheet(
+            f"color: {theme.FG.hex}; font-weight: bold;"
+            " border: none; background: transparent;"
+        )
+
+    def set_title(self, title: str) -> None:
+        self._title_label.setText(title)
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = event.globalPosition().toPoint() - self._dialog.frameGeometry().topLeft()
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event) -> None:
+        if self._drag_pos is not None and event.buttons() & Qt.MouseButton.LeftButton:
+            self._dialog.move(event.globalPosition().toPoint() - self._drag_pos)
+            event.accept()
+        else:
+            super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._drag_pos = None
+        super().mouseReleaseEvent(event)
+
+    def paintEvent(self, event) -> None:  # noqa: N802
+        p = QPainter(self)
+        p.fillRect(self.rect(), theme.SURFACE2.qcolor)
+        p.setPen(QPen(theme.BORDER.qcolor, 1))
+        p.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
+        p.end()
+
+
+class FramelessDialog(QDialog):
+    """Frameless dialog styled as a terminal.css card.
+
+    Subclasses should add their content to ``card_layout()`` instead of
+    creating a new ``QVBoxLayout(self)``.
+    """
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowFlags(
+            Qt.WindowType.FramelessWindowHint
+            | Qt.WindowType.Dialog
+            | Qt.WindowType.NoDropShadowWindowHint
+        )
+
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+
+        self._title_bar = _CardTitleBar(self)
+        outer.addWidget(self._title_bar)
+
+        self._card_layout = QVBoxLayout()
+        self._card_layout.setContentsMargins(8, 8, 8, 8)
+        outer.addLayout(self._card_layout, 1)
+
+    def setWindowTitle(self, title: str) -> None:
+        super().setWindowTitle(title)
+        self._title_bar.set_title(title)
+
+    def card_layout(self) -> QVBoxLayout:
+        """Layout for dialog content — use instead of QVBoxLayout(self)."""
+        return self._card_layout
+
+    def paintEvent(self, event) -> None:
+        p = QPainter(self)
+        p.fillRect(self.rect(), theme.BG.qcolor)
+        p.setPen(QPen(theme.BORDER.qcolor, 1))
+        p.drawRect(0, 0, self.width() - 1, self.height() - 1)
+        p.end()
 
 
 # ------------------------------------------------------------------
@@ -63,7 +174,7 @@ class TitledListPanel(QWidget):
         """Place *widget* centered on the bottom border edge."""
         widget.setParent(self)
         # Give the footer an opaque background so it covers the border line
-        widget.setStyleSheet(f"background-color: {theme.BG.hex};")
+        widget.setStyleSheet(f"background-color: {theme.BG.hex}; border: none;")
         self._footer = widget
         # Reserve space so the footer isn't clipped below the widget
         fh = widget.sizeHint().height()
@@ -159,7 +270,7 @@ class TitledListPanel(QWidget):
 # ------------------------------------------------------------------
 
 
-class ListEditorDialog(QDialog, Generic[T]):
+class ListEditorDialog(FramelessDialog, Generic[T]):
     """Template Method base for list/edit dialogs.
 
     Subclasses implement five hooks:
@@ -182,7 +293,7 @@ class ListEditorDialog(QDialog, Generic[T]):
         self._items: list[T] = [self._copy_item(item) for item in items]
         self._current_index: int = -1
 
-        layout = QVBoxLayout(self)
+        layout = self.card_layout()
 
         body = QHBoxLayout()
         layout.addLayout(body)
@@ -211,6 +322,10 @@ class ListEditorDialog(QDialog, Generic[T]):
         # Right panel — subclass builds form inside this widget
         self._right_panel = QWidget()
         self._build_form(self._right_panel)
+        # Ensure consistent vertical spacing across all editor dialogs
+        _layout = self._right_panel.layout()
+        if isinstance(_layout, QFormLayout):
+            _layout.setVerticalSpacing(12)
         body.addWidget(self._right_panel, 1)  # stretch factor 1 — takes remaining space
 
         self._right_opacity = QGraphicsOpacityEffect(self._right_panel)

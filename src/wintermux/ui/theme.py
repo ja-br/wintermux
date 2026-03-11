@@ -1,12 +1,4 @@
 """winterMUX theme — TUI-inspired dark theme.
-
-Modeled after the Bagels TUI design system:
-- Single background (#0f0f0f)
-- border: none is the DEFAULT for everything
-- Only content panels (output widget, command input) get borders,
-  like Bagels' .module-container pattern
-- Muted border unfocused, accent (mauve) on focus
-- Monospace font everywhere
 """
 
 from __future__ import annotations
@@ -85,10 +77,10 @@ PAUSED_BADGE_BG = ThemeColor.from_tuple(palette.RED, a=50).qcolor
 
 # --- CSS snippet constants for palette bypasses ---
 
-PIPE_CSS = f"color: {OVERLAY0.css}; margin: 0px 2px;"
-PLACEHOLDER_CSS = f"color: {OVERLAY1.css}; font-size: 14px;"
+PIPE_CSS = f"color: {OVERLAY0.css}; margin: 0px 2px; border: none;"
+PLACEHOLDER_CSS = f"color: {OVERLAY1.css}; font-size: 14px; border: none;"
 ERROR_CSS = f"color: {RED.css};"
-COLOR_BUTTON_BORDER_CSS = f"border: 1px solid {SURFACE2.css};"
+COLOR_BUTTON_BORDER_CSS = f"border: 1px solid {FG_DIM.css};"
 
 # --- Tab button styles ---
 # Like Bagels header tabs: text-only, no borders.
@@ -96,20 +88,20 @@ COLOR_BUTTON_BORDER_CSS = f"border: 1px solid {SURFACE2.css};"
 
 TAB_STYLE_EMPTY = (
     f"QPushButton {{ color: {FG_DIM.hex}; background: {BG.hex};"
-    " border: none; font-size: 10pt; padding: 0px 2px; }"
+    f" border: 1px solid {BORDER.hex}; font-size: 10pt; padding: 0px 2px; }}"
 )
 TAB_STYLE_OCCUPIED = (
     f"QPushButton {{ color: {FG.hex}; background: {BG.hex};"
-    " border: none; font-size: 10pt; padding: 0px 2px; }"
+    f" border: 1px solid {BORDER.hex}; font-size: 10pt; padding: 0px 2px; }}"
 )
 TAB_STYLE_ACTIVE = (
     f"QPushButton {{ color: {CRUST.hex}; background: {MAUVE.hex};"
-    " border: none; font-size: 10pt; font-weight: bold;"
+    f" border: 1px solid {MAUVE.hex}; font-size: 10pt; font-weight: bold;"
     " padding: 0px 2px; }"
 )
 TAB_STYLE_UNREAD = (
     f"QPushButton {{ color: {LAVENDER.hex}; background: {BG.hex};"
-    " border: none; font-size: 10pt; font-weight: bold;"
+    f" border: 1px solid {LAVENDER.hex}; font-size: 10pt; font-weight: bold;"
     " padding: 0px 2px; }"
 )
 
@@ -117,7 +109,8 @@ TAB_STYLE_UNREAD = (
 
 SPLITTER_HANDLE_STYLE = (
     f"QSplitter {{ background: {BG.hex}; }}"
-    f" QSplitter::handle:vertical {{ background: {BORDER.hex}; height: 1px; }}"
+    f" QSplitter::handle:vertical {{ border-top: 1px dashed {BORDER.hex};"
+    " background: none; height: 1px; }"
 )
 
 # --- Composable Global QSS ---
@@ -136,7 +129,7 @@ _DEFAULT_COLORS: dict[str, ThemeColor] = {
 }
 
 _QSS_TEMPLATE = """\
-/* === Base — border: none is the default, like Bagels index.tcss === */
+/* === Base — reset all widgets, then selectively add borders === */
 * {{
     background-color: {bg};
     color: {fg};
@@ -148,9 +141,13 @@ QLabel, QCheckBox, QRadioButton {{
     background-color: transparent;
 }}
 
-/* === Menu bar — no border === */
+/* === Menu bar === */
 QMenuBar {{
     background-color: {bg};
+    border-bottom: 1px dashed {border};
+}}
+QMenuBar::item {{
+    padding: 4px 8px;
 }}
 QMenuBar::item:selected {{
     background-color: {surface0};
@@ -161,39 +158,49 @@ QMenu {{
     background-color: {bg};
     border: 1px solid {border};
 }}
+QMenu::item {{
+    padding: 4px 16px;
+}}
 QMenu::item:selected {{
     background-color: {mauve};
     color: {crust};
 }}
 QMenu::separator {{
-    height: 1px;
-    background: {border};
+    height: 0px;
+    background: none;
+    border-bottom: 1px dashed {border};
     margin: 4px 8px;
 }}
 QMenu::item:disabled {{
     color: {fg_dim};
 }}
 
-/* === Toolbar — no border === */
+/* === Toolbar === */
 QToolBar {{
     background-color: {bg};
+    border-bottom: 1px dashed {border};
     spacing: 2px;
     padding: 0px;
     margin: 0px;
 }}
 QToolButton {{
     background-color: transparent;
+    border: 1px solid transparent;
 }}
 QToolButton:hover {{
-    background-color: {surface0};
+    border-color: {border};
 }}
 QToolButton:checked {{
     background-color: {surface0};
+    border-color: {border};
 }}
 
-/* === Status bar — different background, no border === */
+/* === Status bar === */
 QStatusBar, QStatusBar * {{
     background-color: {statusbar_bg};
+}}
+QStatusBar {{
+    border-top: 1px solid {border};
 }}
 QStatusBar QLabel {{
     color: {fg};
@@ -207,6 +214,7 @@ QStatusBar QLabel {{
    ========================================================== */
 QAbstractScrollArea {{
     background-color: {bg};
+    border: none;
 }}
 
 QPlainTextEdit {{
@@ -217,7 +225,7 @@ QPlainTextEdit {{
     selection-color: {crust};
 }}
 QPlainTextEdit:focus {{
-    border: 1px solid {mauve};
+    border: 1px solid {fg};
 }}
 
 /* === Scroll bars — ultra-thin === */
@@ -240,18 +248,21 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{
     background: none;
 }}
 
-/* === Dialog inputs — surface bg, no border (like Bagels Input) === */
+/* === Dialog inputs — terminal.css: same bg as page, solid border === */
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox {{
-    background-color: {surface0};
+    background-color: {bg};
+    border: 1px solid {border};
     padding: 4px 8px;
+    min-height: 20px;
     selection-background-color: {mauve};
     selection-color: {crust};
 }}
 QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus, QComboBox:focus {{
-    background-color: {surface1};
+    border: 1px solid {fg};
 }}
 QComboBox::drop-down {{
-    background: {surface0};
+    border-left: 1px solid {border};
+    background: transparent;
 }}
 QComboBox QAbstractItemView {{
     background-color: {bg};
@@ -259,13 +270,15 @@ QComboBox QAbstractItemView {{
     selection-color: {crust};
 }}
 
-/* === Buttons — flat, transparent, no border === */
+/* === Buttons — ghost style: transparent bg, solid border === */
 QPushButton {{
     background-color: transparent;
+    border: 1px solid {border};
     padding: 4px 12px;
 }}
 QPushButton:hover {{
-    background-color: {surface0};
+    border-color: {fg};
+    color: {fg};
 }}
 QPushButton:pressed {{
     background-color: {surface1};
@@ -279,6 +292,7 @@ QCheckBox::indicator {{
     width: 14px;
     height: 14px;
     background: {surface0};
+    border: 1px solid {border};
 }}
 QCheckBox::indicator:checked {{
     background: {mauve};
@@ -287,6 +301,7 @@ QCheckBox::indicator:checked {{
 /* === Group boxes === */
 QGroupBox {{
     background-color: transparent;
+    border: 1px solid {border};
     margin-top: 8px;
     padding-top: 8px;
 }}
@@ -300,10 +315,12 @@ QGroupBox::title {{
 /* === Tab widget (dialogs) === */
 QTabWidget::pane {{
     background: {bg};
+    border: 1px solid {border};
 }}
 QTabBar::tab {{
     background: {bg};
     color: {fg_dim};
+    border: 1px solid {border};
     padding: 4px 12px;
     margin-right: 1px;
 }}
@@ -318,6 +335,7 @@ QTabBar::tab:hover {{
 /* === List widget === */
 QListWidget {{
     background-color: {bg};
+    border: 1px solid {border};
 }}
 QListWidget::item:selected {{
     background-color: {mauve};
@@ -341,7 +359,7 @@ QDialogButtonBox QPushButton {{
 
 /* === Font combo box === */
 QFontComboBox {{
-    background-color: {surface0};
+    background-color: {bg};
 }}
 """
 
