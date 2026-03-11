@@ -88,12 +88,13 @@ class MainWindow(QWidget):
 
         # Central widget: placeholder or session tabs
         self._central = QWidget()
+        self._central.setObjectName("central_area")
         central_layout = QVBoxLayout(self._central)
         central_layout.setContentsMargins(0, 0, 0, 0)
         central_layout.setSpacing(0)
         self._placeholder = QLabel("No world open. Use Connection > Quick Connect or File > Open World to begin.")
+        self._placeholder.setObjectName("placeholder_label")
         self._placeholder.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self._placeholder.setStyleSheet(theme.PLACEHOLDER_CSS)
         central_layout.addWidget(self._placeholder)
         central_layout.addWidget(self._session_tabs)
         self._session_tabs.hide()
@@ -125,16 +126,24 @@ class MainWindow(QWidget):
         if self._title_bar is not None:
             self._title_bar.set_title(title)
 
+    # === UI helpers ===
+
+    def _show_placeholder_bg(self) -> None:
+        """Restore the placeholder background via object name (styled by QSS)."""
+        self._central.setObjectName("central_area")
+        self._central.style().unpolish(self._central)
+        self._central.style().polish(self._central)
+
     # === Async helper ===
 
     def _run_async(self, coro) -> None:
         """Run an async coroutine with error logging."""
         try:
-            loop = asyncio.get_event_loop()
+            loop = asyncio.get_running_loop()
             task = loop.create_task(coro)
             task.add_done_callback(self._on_task_done)
         except RuntimeError:
-            pass
+            logger.warning("No running event loop – cannot schedule coroutine")
 
     @staticmethod
     def _on_task_done(task: asyncio.Task) -> None:
@@ -366,6 +375,9 @@ class MainWindow(QWidget):
 
         # Show session tabs, hide placeholder
         self._placeholder.hide()
+        self._central.setObjectName("")
+        self._central.style().unpolish(self._central)
+        self._central.style().polish(self._central)
         self._session_tabs.show()
 
         # Update status bar world name
@@ -547,6 +559,7 @@ class MainWindow(QWidget):
         if self._session_tabs.count() == 0:
             self._session_tabs.hide()
             self._placeholder.show()
+            self._show_placeholder_bg()
 
     def _close_all_worlds(self) -> None:
         for slot in range(10):
@@ -557,6 +570,7 @@ class MainWindow(QWidget):
         self._session_tabs.cleanup_all()
         self._session_tabs.hide()
         self._placeholder.show()
+        self._show_placeholder_bg()
 
     def _toggle_freeze(self) -> None:
         ow = self._session_tabs.current_output_widget()
@@ -726,6 +740,7 @@ class MainWindow(QWidget):
             if self._session_tabs.count() == 0:
                 self._session_tabs.hide()
                 self._placeholder.show()
+                self._show_placeholder_bg()
 
     # === Event handlers for toolbar/menu sync ===
 

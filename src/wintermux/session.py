@@ -13,7 +13,7 @@ from wintermux.core.buffer import OutputBuffer
 from wintermux.core.credentials import get_password
 from wintermux.core.event_bus import EventBus
 from wintermux.core.events import (
-    CommandSent, Connected, Disconnected, GMCPReceived, LineReceived,
+    CommandSent, Connected, Connecting, Disconnected, GMCPReceived, LineReceived,
     LoggingStateChanged, Reconnecting, TriggerFired,
 )
 from wintermux.core.history import CommandHistory
@@ -228,6 +228,7 @@ class Session:
         """Initiate connection to a MUD server."""
         self._host = host
         self._port = port
+        self.event_bus.publish(Connecting(session_id=self.session_id))
         await self.connection.connect(host, port)
 
     async def disconnect(self) -> None:

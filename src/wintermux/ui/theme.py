@@ -78,7 +78,7 @@ PAUSED_BADGE_BG = ThemeColor.from_tuple(palette.RED, a=50).qcolor
 # --- CSS snippet constants for palette bypasses ---
 
 PIPE_CSS = f"color: {OVERLAY0.css}; margin: 0px 2px; border: none;"
-PLACEHOLDER_CSS = f"color: {OVERLAY1.css}; font-size: 14px; border: none;"
+PLACEHOLDER_BG = ThemeColor(0x1E, 0x1E, 0x2E)
 ERROR_CSS = f"color: {RED.css};"
 COLOR_BUTTON_BORDER_CSS = f"border: 1px solid {FG_DIM.css};"
 TITLEBAR_LABEL_CSS = f"color: {FG.hex}; font-weight: bold; border: none; background: transparent;"
@@ -147,6 +147,8 @@ _DEFAULT_COLORS: dict[str, ThemeColor] = {
     "surface2": SURFACE2,
     "mauve": MAUVE,
     "crust": CRUST,
+    "overlay1": OVERLAY1,
+    "placeholder_bg": PLACEHOLDER_BG,
 }
 
 _QSS_TEMPLATE = """\
@@ -214,6 +216,15 @@ QToolButton:hover {{
 QToolButton:checked {{
     background-color: {surface0};
     border-color: {border};
+}}
+
+/* === Placeholder (no worlds open) === */
+#central_area {{
+    background-color: {placeholder_bg};
+}}
+#placeholder_label {{
+    color: {overlay1};
+    font-size: 14px;
 }}
 
 /* === Status bar === */

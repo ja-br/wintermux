@@ -13,6 +13,7 @@ from wintermux.core.event_bus import EventBus
 from wintermux.ui import theme
 from wintermux.core.events import (
     Connected,
+    Connecting,
     Disconnected,
     FreezeStateChanged,
     LineReceived,
@@ -31,7 +32,7 @@ class _SessionData:
     world_name: str = ""
     log_active: bool = False
     frozen: bool = False
-    connection_state: str = "Ready"
+    connection_state: str = "Disconnected"
 
 
 class StatusBar(QStatusBar):
@@ -46,7 +47,7 @@ class StatusBar(QStatusBar):
         self._sessions: dict[str, _SessionData] = {}
 
         # Segments
-        self._state_label = QLabel("Ready")
+        self._state_label = QLabel("Disconnected")
         self._state_label.setMinimumWidth(100)
         self.addWidget(self._state_label, 1)
 
@@ -75,6 +76,11 @@ class StatusBar(QStatusBar):
         self._log_label.setMinimumWidth(30)
         self.addPermanentWidget(self._log_label)
 
+        # Ellipsis animation timer (500ms cycle)
+        self._ellipsis_count = 0
+        self._ellipsis_timer = QTimer(self)
+        self._ellipsis_timer.timeout.connect(self._tick_ellipsis)
+
         # Duration timer (updates every second)
         self._duration_timer = QTimer(self)
         self._duration_timer.timeout.connect(self._update_duration)
@@ -96,6 +102,7 @@ class StatusBar(QStatusBar):
         self.setPalette(pal)
 
         # Subscribe to events
+        event_bus.subscribe(Connecting, self._on_connecting)
         event_bus.subscribe(Connected, self._on_connected)
         event_bus.subscribe(Disconnected, self._on_disconnected)
         event_bus.subscribe(Reconnecting, self._on_reconnecting)
@@ -127,13 +134,38 @@ class StatusBar(QStatusBar):
     def _get_session(self, session_id: str) -> _SessionData:
         return self._sessions.setdefault(session_id, _SessionData())
 
+    def _start_ellipsis(self, base_text: str) -> None:
+        """Start the animated ellipsis for a connecting/reconnecting state."""
+        self._ellipsis_base = base_text
+        self._ellipsis_count = 0
+        self._state_label.setText(base_text)
+        self._ellipsis_timer.start(500)
+
+    def _stop_ellipsis(self) -> None:
+        """Stop the animated ellipsis."""
+        self._ellipsis_timer.stop()
+
+    def _tick_ellipsis(self) -> None:
+        """Advance the ellipsis: 0 dots → 1 → 2 → 3 → 0 ..."""
+        self._ellipsis_count = (self._ellipsis_count + 1) % 4
+        self._state_label.setText(
+            self._ellipsis_base + "." * self._ellipsis_count
+        )
+
     # --- Event handlers ---
+
+    def _on_connecting(self, event: Connecting) -> None:
+        sd = self._get_session(event.session_id)
+        sd.connection_state = "Connecting"
+        if event.session_id == self._active_session_id:
+            self._start_ellipsis("Connecting")
 
     def _on_connected(self, event: Connected) -> None:
         sd = self._get_session(event.session_id)
         sd.connect_time = time.time()
         sd.connection_state = "Ready"
         if event.session_id == self._active_session_id:
+            self._stop_ellipsis()
             self._state_label.setText("Ready")
 
     def _on_disconnected(self, event: Disconnected) -> None:
@@ -141,14 +173,15 @@ class StatusBar(QStatusBar):
         sd.connect_time = None
         sd.connection_state = "Disconnected"
         if event.session_id == self._active_session_id:
+            self._stop_ellipsis()
             self._state_label.setText("Disconnected")
             self._duration_label.setText("")
 
     def _on_reconnecting(self, event: Reconnecting) -> None:
         sd = self._get_session(event.session_id)
-        sd.connection_state = "Reconnecting..."
+        sd.connection_state = "Reconnecting"
         if event.session_id == self._active_session_id:
-            self._state_label.setText("Reconnecting...")
+            self._start_ellipsis("Reconnecting")
 
     def _on_line_received(self, event: LineReceived) -> None:
         sd = self._get_session(event.session_id)
@@ -175,7 +208,11 @@ class StatusBar(QStatusBar):
     def _refresh_display(self) -> None:
         """Swap all displayed values to the active session."""
         sd = self._get_session(self._active_session_id)
-        self._state_label.setText(sd.connection_state)
+        if sd.connection_state in ("Connecting", "Reconnecting"):
+            self._start_ellipsis(sd.connection_state)
+        else:
+            self._stop_ellipsis()
+            self._state_label.setText(sd.connection_state)
         self._world_label.setText(sd.world_name)
         self._lines_label.setText(str(sd.line_count))
         self._log_label.setText("LOG" if sd.log_active else "")

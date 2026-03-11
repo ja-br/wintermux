@@ -290,11 +290,7 @@ class SessionTabWidget(QWidget):
         world_label = session.world_name or f"{session.host}:{session.port}"
         self._tab_bar.assign_slot(slot, session.session_id, world_label)
 
-        # Activate this tab if it's the first one
-        if self._active_slot < 0:
-            self._switch_to_slot(slot)
-        else:
-            self._tab_bar.set_active(self._active_slot)
+        self._switch_to_slot(slot)
 
         return slot
 

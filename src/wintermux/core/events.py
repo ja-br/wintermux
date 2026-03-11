@@ -9,6 +9,11 @@ from wintermux.core.text import Line
 
 
 @dataclass(slots=True, frozen=True)
+class Connecting:
+    session_id: str
+
+
+@dataclass(slots=True, frozen=True)
 class Connected:
     session_id: str
 
