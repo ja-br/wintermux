@@ -32,6 +32,7 @@ from wintermux.core.event_bus import EventBus
 from wintermux.core.events import FreezeStateChanged
 from wintermux.core.text import DEFAULT_BG, DEFAULT_FG, Line, TextSpan
 from wintermux.core.wrap import WrapCache, compute_wrap, order_selection
+from wintermux.parsing.ansi import ANSI_COLORS
 from wintermux.ui import theme
 
 # Compact the prefix-sum array when this many stale entries accumulate.
@@ -92,6 +93,15 @@ class OutputWidget(QAbstractScrollArea):
         self._sel_end: tuple[int, int] | None = None
         self._selecting = False
 
+        # Live 16-color palette for palette-indexed spans
+        self._palette: list[tuple[int, int, int]] = list(ANSI_COLORS[:16])
+
+        # Customizable default fg/bg for non-palette-indexed spans
+        self._default_fg: tuple[int, int, int] = DEFAULT_FG
+        self._default_bg: tuple[int, int, int] = DEFAULT_BG
+        # Viewport fill color — matches theme by default, tracks custom default_bg
+        self._viewport_bg = theme.VIEWPORT_BG
+
         # Horizontal padding
         self._pad_left = 8
         self._pad_right = 8
@@ -106,7 +116,46 @@ class OutputWidget(QAbstractScrollArea):
         vbar = self.verticalScrollBar()
         vbar.valueChanged.connect(self._on_scrollbar_changed)
 
-    # --- Font cache ---
+    # --- Font management ---
+
+    def update_font(self, font_family: str, font_size: int) -> None:
+        """Update the display font and recalculate all metrics."""
+        if not font_family:
+            import sys
+            font_family = "Menlo" if sys.platform == "darwin" else "Monospace"
+        self._font = QFont(font_family, font_size)
+        self._font.setStyleHint(QFont.StyleHint.Monospace)
+        fm = QFontMetricsF(self._font)
+        self._char_width = fm.horizontalAdvance("M")
+        self._char_height = fm.height()
+        self._ascent = fm.ascent()
+        self._build_font_cache()
+        self._wrap_cache.clear()
+        self._rebuild_visual_index()
+        self._update_scrollbar()
+        if not self._frozen:
+            self._scroll_to_bottom()
+        self.viewport().update()
+
+    def update_palette(self, palette: list[tuple[int, int, int]]) -> None:
+        """Update the 16-color palette for live recoloring of existing output."""
+        self._palette = list(palette[:16])
+        if len(self._palette) < 16:
+            self._palette.extend(ANSI_COLORS[len(self._palette):16])
+        self.viewport().update()
+
+    def update_default_colors(
+        self,
+        fg: tuple[int, int, int] | None = None,
+        bg: tuple[int, int, int] | None = None,
+    ) -> None:
+        """Update default fg/bg for non-palette-indexed text."""
+        if fg is not None:
+            self._default_fg = fg
+        if bg is not None:
+            self._default_bg = bg
+            self._viewport_bg = QColor(*bg)
+        self.viewport().update()
 
     def _build_font_cache(self) -> None:
         """Pre-build QFont for all bold/italic/underline/strikethrough combos."""
@@ -304,7 +353,7 @@ class OutputWidget(QAbstractScrollArea):
         painter.setFont(self._font)
 
         vp = self.viewport().rect()
-        painter.fillRect(vp, theme.VIEWPORT_BG)
+        painter.fillRect(vp, self._viewport_bg)
 
         cols = self.viewport_cols()
         scroll_pos = self.verticalScrollBar().value()
@@ -386,18 +435,29 @@ class OutputWidget(QAbstractScrollArea):
         col = wrap_idx * cols
 
         for span in spans:
-            fg = span.fg
-            bg = span.bg
+            # Resolve palette-indexed colors against the live palette
+            if span.fg_palette_index is not None:
+                fg = self._palette[span.fg_palette_index]
+            elif span.fg == DEFAULT_FG:
+                fg = self._default_fg
+            else:
+                fg = span.fg
+            if span.bg_palette_index is not None:
+                bg = self._palette[span.bg_palette_index]
+            elif span.bg == DEFAULT_BG:
+                bg = self._default_bg
+            else:
+                bg = span.bg
             if span.reverse:
                 fg, bg = bg, fg
-            if span.bold and fg == DEFAULT_FG:
+            if span.bold and span.fg_palette_index is None and span.fg == DEFAULT_FG:
                 fg = (255, 255, 255)
 
             text = span.text
             tw = len(text) * self._char_width
 
-            # Background
-            if bg != DEFAULT_BG:
+            # Background — skip if matches viewport fill color
+            if bg != self._default_bg:
                 painter.fillRect(
                     QRect(int(x), int(y), int(tw), int(self._char_height)),
                     QColor(*bg),

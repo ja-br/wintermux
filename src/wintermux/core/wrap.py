@@ -50,7 +50,8 @@ def compute_wrap(
     # Check cache — use actual span data as key for correctness
     span_key = tuple(
         (s.text, s.fg, s.bg, s.bold, s.italic, s.underline,
-         s.strikethrough, s.reverse, s.link_url)
+         s.strikethrough, s.reverse, s.link_url,
+         s.fg_palette_index, s.bg_palette_index)
         for s in spans
     )
     cache_key = (span_key, cols)
@@ -93,6 +94,8 @@ def compute_wrap(
                 strikethrough=span.strikethrough,
                 reverse=span.reverse,
                 link_url=span.link_url,
+                fg_palette_index=span.fg_palette_index,
+                bg_palette_index=span.bg_palette_index,
             ))
             col += len(chunk)
             pos += len(chunk)

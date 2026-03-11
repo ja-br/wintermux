@@ -154,6 +154,9 @@ class _TabPage(QWidget):
         font_size: int = 12,
         input_font_family: str = "",
         input_font_size: int = 0,
+        palette: list[tuple[int, int, int]] | None = None,
+        default_fg: tuple[int, int, int] | None = None,
+        default_bg: tuple[int, int, int] | None = None,
         parent=None,
     ) -> None:
         super().__init__(parent)
@@ -170,6 +173,10 @@ class _TabPage(QWidget):
             font_family=font_family,
             font_size=font_size,
         )
+        if palette is not None:
+            self.output_widget.update_palette(palette)
+        if default_fg is not None or default_bg is not None:
+            self.output_widget.update_default_colors(fg=default_fg, bg=default_bg)
         self.command_input = CommandInput(
             history=session.history,
             font_family=effective_input_family,
@@ -258,6 +265,9 @@ class SessionTabWidget(QWidget):
         font_size: int = 12,
         input_font_family: str = "",
         input_font_size: int = 0,
+        palette: list[tuple[int, int, int]] | None = None,
+        default_fg: tuple[int, int, int] | None = None,
+        default_bg: tuple[int, int, int] | None = None,
     ) -> int:
         """Add session to lowest free slot. Returns 0-based slot index (-1 if full)."""
         slot = self._tab_bar.next_free_slot()
@@ -270,6 +280,9 @@ class SessionTabWidget(QWidget):
             font_size=font_size,
             input_font_family=input_font_family,
             input_font_size=input_font_size,
+            palette=palette,
+            default_fg=default_fg,
+            default_bg=default_bg,
         )
         self._slots[slot] = page
         self._stacked.addWidget(page)
@@ -361,6 +374,28 @@ class SessionTabWidget(QWidget):
             page = self._slots[slot]
             if page is not None:
                 return page.session
+        return None
+
+    def current_command_input(self) -> CommandInput | None:
+        """Return the active command input."""
+        if 0 <= self._active_slot < MAX_SLOTS:
+            page = self._slots[self._active_slot]
+            if page is not None:
+                return page.command_input
+        return None
+
+    def output_widget_for_session(self, session_id: str) -> OutputWidget | None:
+        """Get output widget for a session by ID."""
+        for page in self._slots:
+            if page is not None and page.session.session_id == session_id:
+                return page.output_widget
+        return None
+
+    def command_input_for_session(self, session_id: str) -> CommandInput | None:
+        """Get command input for a session by ID."""
+        for page in self._slots:
+            if page is not None and page.session.session_id == session_id:
+                return page.command_input
         return None
 
     def output_widget_at_slot(self, slot: int) -> OutputWidget | None:

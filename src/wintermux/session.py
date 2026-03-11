@@ -29,7 +29,6 @@ from wintermux.automation.aliases import AliasEngine
 from wintermux.automation import config_io as auto_config
 from wintermux.automation.macros import MacroMap
 from wintermux.automation.models import MacroSendType
-from wintermux.automation.speedwalk import expand_speedwalk
 from wintermux.automation.timers import TimerScheduler
 from wintermux.automation.triggers import TriggerEngine
 
@@ -251,15 +250,10 @@ class Session:
             self._schedule_history_save()
 
     def _execute_single_command(self, cmd: str) -> bool:
-        """Speed walk expansion, then alias expansion, then send.
+        """Alias expansion, then send.
 
         Returns True if any alias set omit_from_command_history.
         """
-        expanded = expand_speedwalk(cmd)
-        if expanded is not None:
-            for direction in expanded:
-                self._send_after_alias(direction)
-            return False
         return self._send_after_alias(cmd)
 
     def _send_after_alias(self, cmd: str) -> bool:

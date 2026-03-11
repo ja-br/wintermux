@@ -21,6 +21,8 @@ class TextSpan:
     strikethrough: bool = False
     reverse: bool = False
     link_url: str | None = None
+    fg_palette_index: int | None = None
+    bg_palette_index: int | None = None
 
 
 @dataclass(slots=True)

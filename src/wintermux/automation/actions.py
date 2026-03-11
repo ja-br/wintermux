@@ -73,8 +73,10 @@ class ActionExecutor:
         for span in line.spans:
             if action.fg is not None:
                 span.fg = action.fg
+                span.fg_palette_index = None
             if action.bg is not None:
                 span.bg = action.bg
+                span.bg_palette_index = None
             if action.bold is not None:
                 span.bold = action.bold
 
@@ -103,8 +105,10 @@ class ActionExecutor:
                         bold=span.bold, italic=span.italic,
                         underline=span.underline, strikethrough=span.strikethrough,
                         reverse=span.reverse, link_url=span.link_url,
+                        fg_palette_index=span.fg_palette_index,
+                        bg_palette_index=span.bg_palette_index,
                     ))
-                # The highlighted part
+                # The highlighted part — clear palette index where action overrides
                 new_spans.append(TextSpan(
                     text=target,
                     fg=action.fg if action.fg is not None else span.fg,
@@ -113,6 +117,8 @@ class ActionExecutor:
                     italic=span.italic,
                     underline=span.underline, strikethrough=span.strikethrough,
                     reverse=span.reverse, link_url=span.link_url,
+                    fg_palette_index=None if action.fg is not None else span.fg_palette_index,
+                    bg_palette_index=None if action.bg is not None else span.bg_palette_index,
                 ))
                 remaining = remaining[idx + len(target):]
             if remaining:
@@ -122,6 +128,8 @@ class ActionExecutor:
                     bold=span.bold, italic=span.italic,
                     underline=span.underline, strikethrough=span.strikethrough,
                     reverse=span.reverse, link_url=span.link_url,
+                    fg_palette_index=span.fg_palette_index,
+                    bg_palette_index=span.bg_palette_index,
                 ))
 
         line.spans = new_spans

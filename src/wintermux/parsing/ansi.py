@@ -195,6 +195,15 @@ class AnsiParser:
     def _finalize_current_span(self) -> None:
         """Save current text as a span if non-empty."""
         if self._current_text:
+            # Compute effective palette index for live palette resolution.
+            # Bold + standard (0-7) → bright (index + 8); otherwise use raw index.
+            fg_pi: int | None = None
+            if self._fg_index is not None:
+                if self._bold and self._fg_index < 8:
+                    fg_pi = self._fg_index + 8
+                else:
+                    fg_pi = self._fg_index
+
             self._current_spans.append(TextSpan(
                 text=self._current_text,
                 fg=self._fg,
@@ -204,6 +213,8 @@ class AnsiParser:
                 underline=self._underline,
                 strikethrough=self._strikethrough,
                 reverse=self._reverse,
+                fg_palette_index=fg_pi,
+                bg_palette_index=self._bg_index,
             ))
             self._current_text = ""
 
@@ -339,6 +350,16 @@ class AnsiParser:
                     i += 1
 
             i += 1
+
+    def update_colors(self, colors: list[tuple[int, int, int]] | None) -> None:
+        """Update the 16-color palette for future output."""
+        if colors is not None:
+            base = list(colors)
+            if len(base) < 16:
+                base.extend(ANSI_COLORS[len(base):])
+            self._colors = base[:16]
+        else:
+            self._colors = list(ANSI_COLORS)
 
     def reset(self) -> None:
         """Reset parser to initial state."""

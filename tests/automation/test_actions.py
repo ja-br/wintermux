@@ -209,6 +209,95 @@ class TestScriptAction:
         executor.execute(_line("test"), [match])
 
 
+class TestHighlightPaletteIndex:
+    """Tests for palette index clearing in highlight actions."""
+
+    def test_highlight_clears_fg_palette_index(self):
+        executor = ActionExecutor(on_send=lambda t: None)
+        trigger = TriggerDef(
+            name="hl", pattern="*",
+            actions=[TriggerAction(
+                action_type=TriggerActionType.HIGHLIGHT,
+                fg=(255, 0, 0),
+            )],
+        )
+        line = Line(spans=[TextSpan(text="test", fg=(187, 0, 0), fg_palette_index=1)])
+        match = _match(trigger, "test")
+        executor.execute(line, [match])
+        assert line.spans[0].fg == (255, 0, 0)
+        assert line.spans[0].fg_palette_index is None
+
+    def test_highlight_clears_bg_palette_index(self):
+        executor = ActionExecutor(on_send=lambda t: None)
+        trigger = TriggerDef(
+            name="hl", pattern="*",
+            actions=[TriggerAction(
+                action_type=TriggerActionType.HIGHLIGHT,
+                bg=(0, 0, 255),
+            )],
+        )
+        line = Line(spans=[TextSpan(text="test", bg=(0, 0, 187), bg_palette_index=4)])
+        match = _match(trigger, "test")
+        executor.execute(line, [match])
+        assert line.spans[0].bg == (0, 0, 255)
+        assert line.spans[0].bg_palette_index is None
+
+    def test_highlight_preserves_palette_index_when_not_overridden(self):
+        executor = ActionExecutor(on_send=lambda t: None)
+        trigger = TriggerDef(
+            name="hl", pattern="*",
+            actions=[TriggerAction(
+                action_type=TriggerActionType.HIGHLIGHT,
+                bold=True,
+            )],
+        )
+        line = Line(spans=[TextSpan(text="test", fg=(187, 0, 0), fg_palette_index=1)])
+        match = _match(trigger, "test")
+        executor.execute(line, [match])
+        assert line.spans[0].fg_palette_index == 1  # Not cleared
+
+    def test_highlight_word_clears_palette_index_on_match(self):
+        executor = ActionExecutor(on_send=lambda t: None)
+        trigger = TriggerDef(
+            name="word", pattern="danger",
+            actions=[TriggerAction(
+                action_type=TriggerActionType.HIGHLIGHT_WORD,
+                fg=(255, 0, 0),
+            )],
+        )
+        line = Line(spans=[TextSpan(
+            text="There is danger ahead",
+            fg=(0, 187, 0), fg_palette_index=2,
+        )])
+        match = _match(trigger, "danger")
+        executor.execute(line, [match])
+        # Non-highlighted parts keep palette index
+        assert line.spans[0].fg_palette_index == 2
+        assert line.spans[2].fg_palette_index == 2
+        # Highlighted part has cleared palette index
+        assert line.spans[1].fg_palette_index is None
+        assert line.spans[1].fg == (255, 0, 0)
+
+    def test_highlight_word_preserves_palette_index_when_no_fg_override(self):
+        executor = ActionExecutor(on_send=lambda t: None)
+        trigger = TriggerDef(
+            name="word", pattern="danger",
+            actions=[TriggerAction(
+                action_type=TriggerActionType.HIGHLIGHT_WORD,
+                bold=True,
+            )],
+        )
+        line = Line(spans=[TextSpan(
+            text="There is danger ahead",
+            fg=(187, 0, 0), fg_palette_index=1,
+        )])
+        match = _match(trigger, "danger")
+        executor.execute(line, [match])
+        # All parts should keep palette index since fg wasn't overridden
+        for span in line.spans:
+            assert span.fg_palette_index == 1
+
+
 class TestFailedAction:
     def test_failed_action_doesnt_prevent_remaining(self):
         sent = []

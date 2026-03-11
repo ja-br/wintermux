@@ -403,3 +403,90 @@ class TestAnsiCustomPalette:
         lines = parser.feed(b"\x1b[31;1mBold\x1b[22mNormal\n")
         assert lines[0].spans[0].fg == (255, 150, 150)  # Bold red
         assert lines[0].spans[1].fg == (200, 50, 50)     # Unbold red
+
+
+class TestAnsiPaletteIndex:
+    """Tests for fg_palette_index / bg_palette_index on TextSpan."""
+
+    def test_standard_fg_gets_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[31mRed\n")
+        span = lines[0].spans[0]
+        assert span.fg_palette_index == 1
+
+    def test_standard_bg_gets_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[42mGreen BG\n")
+        span = lines[0].spans[0]
+        assert span.bg_palette_index == 2
+
+    def test_bright_fg_gets_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[91mBright Red\n")
+        span = lines[0].spans[0]
+        assert span.fg_palette_index == 9
+
+    def test_bright_bg_gets_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[101mBright Red BG\n")
+        span = lines[0].spans[0]
+        assert span.bg_palette_index == 9
+
+    def test_bold_standard_fg_gets_bright_palette_index(self):
+        """Bold + standard color (0-7) should yield bright palette index."""
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[1;32mBold Green\n")
+        span = lines[0].spans[0]
+        assert span.fg_palette_index == 10  # 2 + 8
+
+    def test_bold_bright_fg_keeps_bright_palette_index(self):
+        """Bold + already-bright color stays at same index."""
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[1;92mBold Bright Green\n")
+        span = lines[0].spans[0]
+        assert span.fg_palette_index == 10
+
+    def test_default_fg_has_no_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"Plain text\n")
+        span = lines[0].spans[0]
+        assert span.fg_palette_index is None
+        assert span.bg_palette_index is None
+
+    def test_256_color_has_no_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[38;5;196mExtended\n")
+        span = lines[0].spans[0]
+        assert span.fg_palette_index is None
+
+    def test_truecolor_has_no_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[38;2;100;150;200mTC\n")
+        span = lines[0].spans[0]
+        assert span.fg_palette_index is None
+
+    def test_reset_clears_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[31mRed\x1b[0mDefault\n")
+        assert lines[0].spans[0].fg_palette_index == 1
+        assert lines[0].spans[1].fg_palette_index is None
+
+    def test_default_fg_reset_clears_palette_index(self):
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[31mRed\x1b[39mDefault\n")
+        assert lines[0].spans[0].fg_palette_index == 1
+        assert lines[0].spans[1].fg_palette_index is None
+
+    def test_256_color_clears_fg_palette_index(self):
+        """Switching from standard to 256-color clears palette index."""
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[31mRed\x1b[38;5;196mExtended\n")
+        assert lines[0].spans[0].fg_palette_index == 1
+        assert lines[0].spans[1].fg_palette_index is None
+
+    def test_unbold_reverts_palette_index(self):
+        """Bold→standard sets bright index; unbold reverts to standard index."""
+        parser = AnsiParser()
+        lines = parser.feed(b"\x1b[31;1mBold\x1b[22mNormal\n")
+        assert lines[0].spans[0].fg_palette_index == 9   # bold+red → bright red
+        assert lines[0].spans[1].fg_palette_index == 1    # unbold → red

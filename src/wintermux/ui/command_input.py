@@ -47,6 +47,16 @@ class CommandInput(QPlainTextEdit):
         self.setPlaceholderText("Enter command...")
         self.setTabChangesFocus(True)
 
+    def update_font(self, font_family: str, font_size: int) -> None:
+        """Update the display font."""
+        if not font_family:
+            font_family = "Menlo" if sys.platform == "darwin" else "Monospace"
+        font = QFont(font_family, font_size)
+        font.setStyleHint(QFont.StyleHint.Monospace)
+        self.setFont(font)
+        fm = QFontMetricsF(font)
+        self.setMinimumHeight(int(fm.height()) + 8)
+
     @staticmethod
     def _normalize_key(event: QKeyEvent) -> str | None:
         """Normalize a key event to a macro key string, or None if not macro-eligible."""

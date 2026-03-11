@@ -101,3 +101,25 @@ class TestComputeWrap:
         r2 = _compute_wrap(spans, 6)
         assert len(r1) == 2
         assert len(r2) == 1
+
+    def test_preserves_palette_index(self):
+        """Wrapped spans should keep fg/bg palette indices."""
+        spans = [TextSpan(
+            text="abcdefghij", fg=(187, 0, 0),
+            fg_palette_index=1, bg_palette_index=4,
+        )]
+        result = _compute_wrap(spans, 5)
+        assert len(result) == 2
+        for row in result:
+            for span in row:
+                assert span.fg_palette_index == 1
+                assert span.bg_palette_index == 4
+
+    def test_none_palette_index_preserved(self):
+        """Spans without palette indices keep None after wrapping."""
+        spans = [TextSpan(text="abcdefghij")]
+        result = _compute_wrap(spans, 5)
+        for row in result:
+            for span in row:
+                assert span.fg_palette_index is None
+                assert span.bg_palette_index is None

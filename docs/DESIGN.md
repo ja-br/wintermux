@@ -100,7 +100,7 @@ An additional `logfile/` module handles file logging and has no Qt dependency. I
 | `core/` | Core | TextSpan, Line, OutputBuffer, EventBus, ConfigManager, data structures |
 | `net/` | Networking | MudConnection (asyncio TCP + optional TLS), TelnetProtocol, option handlers (MCCP, GMCP, NAWS, TTYPE, MSSP, MXP) |
 | `parsing/` | Parsing | AnsiParser |
-| `automation/` | Automation | TriggerEngine, ActionExecutor, AliasEngine, TimerScheduler, MacroMap, SpeedWalkExpander |
+| `automation/` | Automation | TriggerEngine, ActionExecutor, AliasEngine, TimerScheduler, MacroMap |
 | `scripting/` | Scripting | ScriptEngine (Lua + Python runtimes), ScriptAPI, PluginLoader |
 | `logfile/` | Logging | File logger (plain text, timestamped, with session headers) |
 | `ui/` | UI | MainWindow, OutputWidget, CommandInput, dialogs, StatusBar (PySide6) |
@@ -134,7 +134,6 @@ TCP bytes
 Enter key pressed
   → CommandHistory   (record entry, navigate)
   → Command Stacking (split on ";" separator → multiple commands)
-  → SpeedWalkExpander (expand shorthand, e.g. "3n2e" → "n;n;n;e;e"; default direction abbreviations: n/s/e/w/u/d, configurable per world in world.json)
   → AliasEngine      (command → expanded command)
   → Echo to OutputBuffer (local display, if configured)
   → MudConnection.send() (TCP write)
@@ -524,16 +523,6 @@ Synchronous key-event lookup table. Maps key combinations to commands or script 
 
 Results from macro lookup are fed through the alias/script pipeline before sending.
 
-### SpeedWalkExpander
-
-A stateless utility in `automation/` that expands speed walk shorthand into individual direction commands.
-
-**Input:** A single command string. **Output:** A list of expanded command strings, or the original command unchanged if it does not match the speed walk pattern.
-
-**Pattern:** A sequence of optional repeat counts followed by direction abbreviations, e.g., `3n2e` → `["n", "n", "n", "e", "e"]`. The default direction set is `n`, `s`, `e`, `w`, `u`, `d` (north, south, east, west, up, down). Custom direction abbreviations are configurable per world in `world.json`.
-
-A command is treated as a speed walk only if every character is either a digit or a recognized direction abbreviation. Mixed commands (e.g., `3n look`) are not expanded.
-
 ### ScriptEngine
 
 Per-Session Lua and Python runtimes. Implements the [ScriptContext protocol](#scriptcontext-protocol). See [ADR-006](adr/006-scripting-languages.md).
@@ -782,7 +771,6 @@ See [PRD, Section 3.1](../PRD.md) for the full performance requirements.
 | **Alias** | Command substitution rule that transforms user input before sending to server |
 | **Timer** | Periodic or scheduled command/callback execution |
 | **Macro** | Key binding that sends a command or invokes a script on keypress |
-| **Speed walking** | Shorthand notation for movement commands (e.g., `3n2e` = north north north east east) |
 | **Command stacking** | Splitting a single input into multiple commands via separator (default `;`) |
 | **Span** | A run of text sharing identical formatting attributes (color, bold, etc.) |
 | **TextSpan** | The `@dataclass` representing a single span of formatted text |

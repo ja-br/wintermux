@@ -42,6 +42,7 @@ _COLOR_NAMES = [
     "Bright Black", "Bright Red", "Bright Green", "Bright Yellow",
     "Bright Blue", "Bright Magenta", "Bright Cyan", "Bright White",
 ]
+_COLOR_ABBREVS = ["Blk", "Red", "Grn", "Yel", "Blu", "Mag", "Cyn", "Wht"]
 
 
 class WorldPropertiesDialog(QDialog):
@@ -53,12 +54,14 @@ class WorldPropertiesDialog(QDialog):
         world_name: str = "",
         world_config: dict | None = None,
         is_new: bool = False,
+        on_apply: "Callable[[], None] | None" = None,
         parent=None,
     ) -> None:
         super().__init__(parent)
         self._config_manager = config_manager
         self._world_name = world_name
         self._is_new = is_new
+        self._on_apply_callback = on_apply
         self._config = world_config or dict(DEFAULT_WORLD_CONFIG)
 
         self.setWindowTitle("World Properties" if not is_new else "New World")
@@ -219,21 +222,76 @@ class WorldPropertiesDialog(QDialog):
 
         # Color palette
         color_group = QGroupBox("Color Palette (16 ANSI colors)")
-        color_layout = QGridLayout(color_group)
+        color_grid = QGridLayout(color_group)
+        color_grid.setSpacing(2)
         self._color_buttons: list[QPushButton] = []
         self._color_values: list[tuple[int, int, int]] = list(ANSI_COLORS[:16])
 
+        # Row 0: standard color buttons (0-7)
+        # Row 1: labels for standard
+        # Row 2: bright color buttons (8-15)
+        # Row 3: labels for bright
         for i in range(16):
-            row = i // 8
+            is_bright = i >= 8
+            btn_row = 2 if is_bright else 0
             col = i % 8
             btn = QPushButton()
             btn.setFixedSize(24, 24)
-            btn.setToolTip(_COLOR_NAMES[i])
+            btn.setToolTip(f"{_COLOR_NAMES[i]} (right-click to reset)")
+            btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+            btn.customContextMenuRequested.connect(
+                lambda pos, idx=i: self._reset_color(idx)
+            )
             btn.clicked.connect(lambda checked=False, idx=i: self._pick_color(idx))
-            color_layout.addWidget(btn, row, col)
+            color_grid.addWidget(btn, btn_row, col)
             self._color_buttons.append(btn)
 
+        # Labels below each row of buttons
+        for col, abbrev in enumerate(_COLOR_ABBREVS):
+            for label_row in (1, 3):
+                lbl = QLabel(abbrev)
+                lbl.setAlignment(Qt.AlignmentFlag.AlignCenter)
+                lbl.setStyleSheet("font-size: 9px; color: #888;")
+                color_grid.addWidget(lbl, label_row, col)
+
+        # Reset All button
+        reset_all_btn = QPushButton("Reset All Colors")
+        reset_all_btn.clicked.connect(self._reset_all_colors)
+        color_grid.addWidget(reset_all_btn, 4, 0, 1, 8)
+
         layout.addWidget(color_group)
+
+        # Default text / background colors
+        from wintermux.core.palette import DEFAULT_FG, DEFAULT_BG
+        defaults_group = QGroupBox("Default Colors")
+        defaults_layout = QHBoxLayout(defaults_group)
+
+        self._default_fg_value: tuple[int, int, int] = DEFAULT_FG
+        self._default_bg_value: tuple[int, int, int] = DEFAULT_BG
+
+        self._default_fg_btn = QPushButton()
+        self._default_fg_btn.setFixedSize(24, 24)
+        self._default_fg_btn.setToolTip("Default text color (right-click to reset)")
+        self._default_fg_btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._default_fg_btn.customContextMenuRequested.connect(self._reset_default_fg)
+        self._default_fg_btn.clicked.connect(self._pick_default_fg)
+        defaults_layout.addWidget(QLabel("Text:"))
+        defaults_layout.addWidget(self._default_fg_btn)
+
+        defaults_layout.addSpacing(16)
+
+        self._default_bg_btn = QPushButton()
+        self._default_bg_btn.setFixedSize(24, 24)
+        self._default_bg_btn.setToolTip("Default background color (right-click to reset)")
+        self._default_bg_btn.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self._default_bg_btn.customContextMenuRequested.connect(self._reset_default_bg)
+        self._default_bg_btn.clicked.connect(self._pick_default_bg)
+        defaults_layout.addWidget(QLabel("Background:"))
+        defaults_layout.addWidget(self._default_bg_btn)
+
+        defaults_layout.addStretch()
+        layout.addWidget(defaults_group)
+
         layout.addStretch()
         self._tabs.addTab(tab, "Display")
 
@@ -287,6 +345,32 @@ class WorldPropertiesDialog(QDialog):
                 pass
         self._update_color_buttons()
 
+        # Load default fg/bg overrides
+        from wintermux.core.palette import DEFAULT_FG, DEFAULT_BG
+        dfg = dc.get("default_fg")
+        if isinstance(dfg, list) and len(dfg) == 3:
+            self._default_fg_value = (dfg[0], dfg[1], dfg[2])
+        else:
+            self._default_fg_value = DEFAULT_FG
+        dbg = dc.get("default_bg")
+        if isinstance(dbg, list) and len(dbg) == 3:
+            self._default_bg_value = (dbg[0], dbg[1], dbg[2])
+        else:
+            self._default_bg_value = DEFAULT_BG
+        self._update_default_color_buttons()
+
+    def _update_default_color_buttons(self) -> None:
+        r, g, b = self._default_fg_value
+        self._default_fg_btn.setStyleSheet(
+            f"background-color: rgb({r},{g},{b});"
+            f" {theme.COLOR_BUTTON_BORDER_CSS}"
+        )
+        r, g, b = self._default_bg_value
+        self._default_bg_btn.setStyleSheet(
+            f"background-color: rgb({r},{g},{b});"
+            f" {theme.COLOR_BUTTON_BORDER_CSS}"
+        )
+
     def _update_color_buttons(self) -> None:
         for i, (r, g, b) in enumerate(self._color_values):
             self._color_buttons[i].setStyleSheet(
@@ -300,6 +384,40 @@ class WorldPropertiesDialog(QDialog):
         if color.isValid():
             self._color_values[idx] = (color.red(), color.green(), color.blue())
             self._update_color_buttons()
+
+    def _reset_color(self, idx: int) -> None:
+        """Reset a single color to its ANSI default."""
+        self._color_values[idx] = ANSI_COLORS[idx]
+        self._update_color_buttons()
+
+    def _reset_all_colors(self) -> None:
+        """Reset all 16 colors to ANSI defaults."""
+        self._color_values = list(ANSI_COLORS[:16])
+        self._update_color_buttons()
+
+    def _pick_default_fg(self) -> None:
+        r, g, b = self._default_fg_value
+        color = QColorDialog.getColor(QColor(r, g, b), self, "Default Text Color")
+        if color.isValid():
+            self._default_fg_value = (color.red(), color.green(), color.blue())
+            self._update_default_color_buttons()
+
+    def _pick_default_bg(self) -> None:
+        r, g, b = self._default_bg_value
+        color = QColorDialog.getColor(QColor(r, g, b), self, "Default Background Color")
+        if color.isValid():
+            self._default_bg_value = (color.red(), color.green(), color.blue())
+            self._update_default_color_buttons()
+
+    def _reset_default_fg(self) -> None:
+        from wintermux.core.palette import DEFAULT_FG
+        self._default_fg_value = DEFAULT_FG
+        self._update_default_color_buttons()
+
+    def _reset_default_bg(self) -> None:
+        from wintermux.core.palette import DEFAULT_BG
+        self._default_bg_value = DEFAULT_BG
+        self._update_default_color_buttons()
 
     def _on_auto_login_toggled(self, checked: bool) -> None:
         self._username_edit.setEnabled(checked)
@@ -365,6 +483,8 @@ class WorldPropertiesDialog(QDialog):
                 "input_font_family": self._input_font_combo.currentText(),
                 "input_font_size": self._input_font_size_spin.value(),
                 "colors": colors,
+                "default_fg": list(self._default_fg_value),
+                "default_bg": list(self._default_bg_value),
             },
         }
         return config
@@ -378,6 +498,8 @@ class WorldPropertiesDialog(QDialog):
         self._config = config
         self._world_name = name
         self._error_label.setText("")
+        if self._on_apply_callback is not None:
+            self._on_apply_callback()
 
     def _on_accept(self) -> None:
         config = self._collect_config()

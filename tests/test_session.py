@@ -836,25 +836,6 @@ class TestSessionAliases:
         assert b"look\r\n" in sent
 
 
-class TestSessionSpeedWalk:
-    def test_speedwalk_sends_directions(self):
-        bus = EventBus()
-        session = Session(bus)
-        sent_bytes = []
-        session.connection._state = ConnectionState.CONNECTED
-
-        class FakeSocket:
-            def sendall(self, data):
-                sent_bytes.append(data)
-
-        session.connection._socket = FakeSocket()
-        session.process_command("3n2e")
-        assert sent_bytes == [
-            b"north\r\n", b"north\r\n", b"north\r\n",
-            b"east\r\n", b"east\r\n",
-        ]
-
-
 class TestSessionMacros:
     def test_handle_macro_sends_command(self):
         bus = EventBus()

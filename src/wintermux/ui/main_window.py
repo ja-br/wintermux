@@ -317,12 +317,19 @@ class MainWindow(QMainWindow):
         input_font_family = display.get("input_font_family", "")
         input_font_size = display.get("input_font_size", 0)
 
+        palette = self._build_palette(display.get("colors", {}))
+        default_fg = self._parse_rgb(display.get("default_fg"))
+        default_bg = self._parse_rgb(display.get("default_bg"))
+
         slot = self._session_tabs.add_session(
             session,
             font_family=font_family,
             font_size=font_size,
             input_font_family=input_font_family,
             input_font_size=input_font_size,
+            palette=palette,
+            default_fg=default_fg,
+            default_bg=default_bg,
         )
         if slot < 0:
             return
@@ -355,6 +362,64 @@ class MainWindow(QMainWindow):
         frozen = ow.frozen if ow else False
         self._freeze_menu_action.setChecked(frozen)
         self._toolbar_freeze_action.setChecked(frozen)
+
+    @staticmethod
+    def _build_palette(color_overrides: dict) -> list[tuple[int, int, int]]:
+        """Build a 16-color palette from ANSI defaults + config overrides."""
+        from wintermux.parsing.ansi import ANSI_COLORS
+        palette = list(ANSI_COLORS[:16])
+        for key, rgb in color_overrides.items():
+            try:
+                idx = int(key)
+                if (0 <= idx <= 15 and isinstance(rgb, list) and len(rgb) == 3
+                        and all(isinstance(c, int) and 0 <= c <= 255 for c in rgb)):
+                    palette[idx] = (rgb[0], rgb[1], rgb[2])
+            except (ValueError, IndexError):
+                pass
+        return palette
+
+    @staticmethod
+    def _parse_rgb(value) -> tuple[int, int, int] | None:
+        """Parse a [r, g, b] list from config into a tuple, or None."""
+        if isinstance(value, list) and len(value) == 3:
+            if all(isinstance(c, int) and 0 <= c <= 255 for c in value):
+                return (value[0], value[1], value[2])
+        return None
+
+    def _apply_display_config(self, session: Session) -> None:
+        """Reload display config from disk and apply to live widgets."""
+        if not session.world_name:
+            return
+        config = self._config_manager.load_world_config(session.world_name)
+        display = config.get("display", {})
+
+        font_family = display.get("font_family", "")
+        font_size = display.get("font_size", 12)
+        input_font_family = display.get("input_font_family", "") or font_family
+        input_font_size = display.get("input_font_size", 0)
+        if input_font_size <= 0:
+            input_font_size = font_size
+
+        sid = session.session_id
+        ow = self._session_tabs.output_widget_for_session(sid)
+        if ow:
+            ow.update_font(font_family, font_size)
+
+        ci = self._session_tabs.command_input_for_session(sid)
+        if ci:
+            ci.update_font(input_font_family, input_font_size)
+
+        # Update ANSI parser color palette for future lines
+        color_overrides = display.get("colors", {})
+        palette = self._build_palette(color_overrides)
+        session.parser.update_colors(palette if color_overrides else None)
+
+        # Update output widget palette and default colors for live recoloring
+        if ow:
+            ow.update_palette(palette)
+            default_fg = self._parse_rgb(display.get("default_fg"))
+            default_bg = self._parse_rgb(display.get("default_bg"))
+            ow.update_default_colors(fg=default_fg, bg=default_bg)
 
     # === Menu Actions ===
 
@@ -398,9 +463,11 @@ class MainWindow(QMainWindow):
             self._config_manager,
             world_name=session.world_name,
             world_config=config,
+            on_apply=lambda: self._apply_display_config(session),
             parent=self,
         )
         dlg.exec()
+        self._apply_display_config(session)
 
     def _show_world_properties_logging(self) -> None:
         """Open World Properties with Logging tab selected."""
@@ -412,10 +479,12 @@ class MainWindow(QMainWindow):
             self._config_manager,
             world_name=session.world_name,
             world_config=config,
+            on_apply=lambda: self._apply_display_config(session),
             parent=self,
         )
         dlg.select_tab(1)  # Logging tab
         dlg.exec()
+        self._apply_display_config(session)
 
     def _connect_active(self) -> None:
         session = self._session_tabs.current_session()
@@ -608,9 +677,11 @@ class MainWindow(QMainWindow):
                 self._config_manager,
                 world_name=session.world_name,
                 world_config=config,
+                on_apply=lambda: self._apply_display_config(session),
                 parent=self,
             )
             dlg.exec()
+            self._apply_display_config(session)
         elif action == "disconnect":
             self._run_async(session.disconnect())
         elif action == "close":

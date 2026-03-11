@@ -168,12 +168,12 @@ The output widget must be a custom `QAbstractScrollArea` subclass with `QPainter
 | MACRO-7 | Macro commands go through alias/script pipeline | P1 | |
 | MACRO-8 | Macro/key binding editor dialog | P1 | |
 
-### 2.8 Speed Walking & Command Stacking
+### 2.8 Command Stacking
+
+Speed walking (SPEED-1, SPEED-2) was removed
 
 | ID | Requirement | Priority | Notes |
 |----|------------|----------|-------|
-| SPEED-1 | Speed walk notation: `3n2e` = nnn ee | P1 | |
-| SPEED-2 | Configurable direction abbreviations | P2 | |
 | STACK-1 | Command stacking with separator | P0 | Default `;` |
 | STACK-2 | Configurable separator character | P1 | |
 
